@@ -1,0 +1,162 @@
+main:has([id='terminal']) {
+  height: calc(100dvh - env(safe-area-inset-top, 0px));
+}
+
+main:has([id='terminal']) .app-header {
+  flex: none;
+  margin-bottom: 0;
+}
+
+main:has([id='terminal']) .notice {
+  margin: 12px 0 0;
+}
+
+.clear-chat {
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  width: 44px;
+  margin-right: -10px;
+  color: var(--gray);
+}
+
+[id='terminal'] {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 114px;
+}
+
+.chat {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-block: 18px;
+  margin-bottom: 6px;
+}
+
+.chat-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 100%;
+  text-align: center;
+  background: radial-gradient(ellipse 140px 124px at 50% calc(50% - 40px), #74e5cb12, transparent);
+}
+
+.chat-empty svg {
+  color: var(--accent);
+  margin-bottom: 18px;
+}
+
+.chat-empty strong {
+  font-size: 19px;
+  letter-spacing: -0.3px;
+}
+
+.chat-empty p {
+  margin: 5px 0 0;
+  font-size: 15px;
+}
+
+.chat-empty code {
+  color: var(--accent);
+}
+
+.exchange + .exchange {
+  margin-top: 16px;
+}
+
+.command,
+.reply,
+.receiving {
+  width: fit-content;
+  max-width: 90%;
+  margin: 0;
+  padding: 10px 15px;
+  border-radius: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    15px/1.45 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.command {
+  margin-left: auto;
+  border-bottom-right-radius: 5px;
+  color: #10211d;
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.reply,
+.receiving {
+  margin-top: 8px;
+  background: #262b30;
+  border-bottom-left-radius: 5px;
+}
+
+.receiving {
+  display: block;
+  color: var(--accent);
+  letter-spacing: 2px;
+}
+
+.composer {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 3px;
+  border-radius: 28px;
+  border: 1px solid #3c4449;
+  background: var(--card);
+}
+
+.composer:focus-within {
+  border-color: var(--accent);
+}
+
+.composer input {
+  background: transparent;
+  border: 0;
+  margin: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  outline: none;
+}
+
+.composer button {
+  flex: none;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: #10211d;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.composer button:disabled {
+  color: #adb7bf;
+  background: #343b41;
+  opacity: 1;
+}
+
+.composer [id='stop'] {
+  background: #ff978f;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .receiving {
+    animation: receiving 850ms ease-in-out infinite alternate;
+  }
+
+  @keyframes receiving {
+    to {
+      opacity: 0.55;
+    }
+  }
+}

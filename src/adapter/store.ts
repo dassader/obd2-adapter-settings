@@ -1,5 +1,6 @@
 import { appendReply, type Exchange } from './terminal'
 import { loadApps, saveApps, type AppList } from './apps'
+import { readRemote, type RemoteSettings } from './remote'
 import { Link } from './socket'
 import {
   bootSlot,
@@ -18,6 +19,7 @@ export const screens = {
   wifi: 'Wi-Fi',
   access: 'Access point',
   mdns: 'mDNS',
+  remote: 'Remote',
   can: 'CAN',
   lin: 'LIN',
   led: 'LED',
@@ -49,6 +51,7 @@ interface View {
   address: string
   defaultAddress: string
   defaultApName: string
+  remote: RemoteSettings | null
   identity: Identity | null
   hardware: Hardware | null
 }
@@ -70,6 +73,7 @@ const initial: View = {
   address: '',
   defaultAddress: '',
   defaultApName: '',
+  remote: null,
   identity: null,
   hardware: null,
 }
@@ -79,6 +83,7 @@ export class Store {
   private view = initial
   private readonly listeners = new Set<() => void>()
   private timer: number | undefined
+  private remotePoll: Promise<void> | null = null
   private generation = 0
   private previousSlot: string | null = null
   private sequence = 0
@@ -144,6 +149,7 @@ export class Store {
       direction,
       apps: null,
       hardware: null,
+      remote: null,
       identity: null,
       nearby: null,
       accessPoint: null,
@@ -229,6 +235,8 @@ export class Store {
       const reply = await this.link.exchange('AT+CWSAPDEFAULT?')
       const defaultApName = reply.includes('+CWSAP:') ? readAccessPoint(reply).name : ''
       this.loaded({ accessPoint, defaultApName })
+    } else if (page === 'remote') {
+      this.loaded({ remote: readRemote(await this.link.exchange('AT+REMOTE?')) })
     } else if (page === 'identity') {
       const identity = readIdentity(await this.link.exchange('AT+ID?'))
       this.loaded({ identity })
@@ -245,6 +253,37 @@ export class Store {
     })
   }
 
+  refreshRemote(): void {
+    if (
+      this.view.page !== 'remote' ||
+      !this.view.online ||
+      this.view.busy ||
+      this.remotePoll !== null ||
+      this.view.remote === null ||
+      this.view.remote.status === 'OFF'
+    ) {
+      return
+    }
+    const generation = this.generation
+    const current = () =>
+      generation === this.generation && this.view.page === 'remote' && !this.view.busy
+    this.remotePoll = this.link
+      .exchange('AT+REMOTE?')
+      .then((reply) => {
+        if (current()) {
+          this.update({ remote: readRemote(reply) })
+        }
+      })
+      .catch(() => {
+        if (current()) {
+          this.reconnect('Cannot read Remote status. Reconnecting…')
+        }
+      })
+      .finally(() => {
+        this.remotePoll = null
+      })
+  }
+
   private async execute(work: () => Promise<void>): Promise<void> {
     if (this.view.busy || !this.view.online) {
       throw Error('Wait for the adapter to be ready.')
@@ -252,6 +291,13 @@ export class Store {
     const generation = this.generation
     this.update({ busy: true, notice: '', error: false })
     try {
+      // The command link accepts only one request at a time.
+      if (this.remotePoll !== null) {
+        await this.remotePoll
+        if (generation !== this.generation) {
+          return
+        }
+      }
       await work()
     } finally {
       if (this.generation === generation) {
@@ -316,6 +362,7 @@ export class Store {
       apps: null,
       error: false,
       hardware: null,
+      remote: null,
       identity: null,
       accessPoint: null,
       address: '',

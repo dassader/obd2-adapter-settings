@@ -7,6 +7,7 @@ import {
   Cable,
   Lightbulb,
   Radio,
+  RadioTower,
   Fingerprint,
   Globe,
   SquareTerminal,
@@ -17,6 +18,7 @@ import { screens, type Store, type ScreenProps } from './adapter/store'
 import { Recovery } from './Recovery'
 import { Apps } from './screens/Apps'
 import { Wifi, AccessPoint } from './screens/Wifi'
+import { Remote } from './screens/Remote'
 import { Mdns } from './screens/Mdns'
 import { Hardware } from './screens/Hardware'
 import { Identity } from './screens/Identity'
@@ -24,7 +26,7 @@ import { Terminal } from './screens/Terminal'
 import { Firmware } from './screens/Firmware'
 
 const sections = [
-  { name: 'Network', items: ['wifi', 'access', 'mdns'] },
+  { name: 'Network', items: ['wifi', 'access', 'mdns', 'remote'] },
   { name: 'Hardware', items: ['can', 'lin', 'led', 'identity'] },
   { name: 'Tools', items: ['terminal', 'firmware'] },
 ] as const
@@ -32,6 +34,7 @@ const icons = {
   wifi: WifiIcon,
   access: Radio,
   mdns: Globe,
+  remote: RadioTower,
   can: Network,
   lin: Cable,
   led: Lightbulb,
@@ -77,6 +80,10 @@ function Content({ view, store }: ScreenProps) {
       return <AccessPoint store={store} view={view} />
     case 'mdns':
       return view.defaultAddress === '' ? null : <Mdns store={store} view={view} />
+    case 'remote':
+      return view.remote ? (
+        <Remote store={store} saved={view.remote} disabled={view.busy || !view.online} />
+      ) : null
     case 'can':
     case 'lin':
     case 'led':

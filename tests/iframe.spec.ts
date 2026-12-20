@@ -55,6 +55,7 @@ async function open(page: Page, home = false) {
   let stored = active
   list = ''
   const answers = new Map([
+    ['AT+REMOTE?', '+REMOTE:OFF'],
     ['AT+CWMODE?', '+CWMODE:2'],
     ['AT+CWSAP?', '+CWSAP:"OBD2-abcdef","",1,0'],
     ['AT+MDNS?', '+MDNS:123456abcdef.local'],
@@ -94,6 +95,10 @@ async function open(page: Page, home = false) {
       if (cmd.startsWith('AT+MDNS=')) {
         const label = cmd.slice('AT+MDNS="'.length, -1)
         answers.set('AT+MDNS?', '+MDNS:' + (label === '' ? '123456abcdef' : label) + '.local')
+      }
+      if (cmd.startsWith('AT+REMOTE=')) {
+        const url = cmd.slice('AT+REMOTE='.length)
+        answers.set('AT+REMOTE?', url === '0' ? '+REMOTE:OFF' : '+REMOTE:WAITING,' + url)
       }
       if (cmd.startsWith('AT+CWSAP=')) {
         answers.set('AT+CWSAP?', '+CWSAP:' + cmd.slice('AT+CWSAP='.length))
@@ -135,6 +140,7 @@ async function open(page: Page, home = false) {
     'Wi-Fi',
     'Access point',
     'mDNS',
+    'Remote',
     'CAN',
     'LIN',
     'LED',
@@ -608,11 +614,12 @@ test('mobile layouts keep navigation and controls inside the iframe', async ({ p
       expect(layout).toEqual({ width, overflow: 0, centered: true, separate: true, clipped: [] })
     }
   }
-  await expect(ui.locator('nav .menu-icon svg')).toHaveCount(9)
+  await expect(ui.locator('nav .menu-icon svg')).toHaveCount(10)
   await expect(ui.getByRole('group', { name: 'Network' }).getByRole('button')).toHaveText([
     'Wi-Fi',
     'Access point',
     'mDNS',
+    'Remote',
   ])
   await expect(ui.getByRole('group', { name: 'Hardware' }).getByRole('button')).toHaveText([
     'CAN',
@@ -630,6 +637,7 @@ test('mobile layouts keep navigation and controls inside the iframe', async ({ p
     'Wi-Fi',
     'Access point',
     'mDNS',
+    'Remote',
     'CAN',
     'LIN',
     'LED',
@@ -672,7 +680,16 @@ test('form actions stay at the bottom and scroll below the fields on short scree
   page,
 }) => {
   const { ui, errors } = await open(page)
-  for (const section of ['Identity', 'Access point', 'mDNS', 'CAN', 'LIN', 'LED', 'Firmware']) {
+  for (const section of [
+    'Identity',
+    'Access point',
+    'mDNS',
+    'Remote',
+    'CAN',
+    'LIN',
+    'LED',
+    'Firmware',
+  ]) {
     await page.setViewportSize({ width: 390, height: 844 })
     await ui.getByRole('button', { name: section, exact: true }).click()
     if (section === 'CAN') {
@@ -717,7 +734,7 @@ test('form actions stay at the bottom and scroll below the fields on short scree
         atBottom: true,
         stacked: true,
         reachable: true,
-        fits: height === 844,
+        fits: height === 844 || section === 'Remote',
       })
     }
     await ui.locator('#back').click()
@@ -818,5 +835,46 @@ test('verifies the active OTA slot after a reboot without a reply', async ({ pag
   await expect(ui.getByRole('status').filter({ hasText: 'Firmware verified' })).toBeVisible()
   await expect(ui.getByText('Firmware updated. Running ota_1.')).toBeVisible({ timeout: 10000 })
   expect(messages.slice(-3)).toEqual(['AT+OTACOMMIT', 'AT+RST', 'AT+OTA?'])
+  expect(errors).toEqual([])
+})
+
+test('Remote shows live statistics only while enabled', async ({ page }) => {
+  const { ui, answers, errors, messages } = await open(page)
+  await ui.getByRole('button', { name: 'Remote' }).tap()
+  const field = ui.getByLabel('WebSocket URL')
+  const enable = ui.getByRole('button', { name: 'Enable Remote' })
+  await expect(field).toHaveValue('')
+  await expect(enable).toBeDisabled()
+  await expect(ui.locator('form button')).toHaveCount(1)
+  await expect(ui.locator('form p, .remote-status')).toHaveCount(0)
+  for (const invalid of ['http://host', 'ws://host:0', 'ws://host:65536', 'ws://a/b#c']) {
+    await field.fill(invalid)
+    await expect(enable).toBeDisabled()
+  }
+  const url = 'wss://garage.trycloudflare.com/adapter/AbC'
+  await field.fill(url)
+  await enable.tap()
+  await expect(ui.getByText('Waiting for server')).toBeVisible()
+  expect(messages).toContain('AT+REMOTE=' + url)
+  answers.set('AT+REMOTE?', '+REMOTE:CONNECTED,' + url + '\r+REMOTESTATS:3661,2048,13,2')
+  await expect(ui.locator('.remote-status').getByText('Connected')).toBeVisible()
+  await expect(ui.locator('.remote-status dd')).toHaveText(['01:01:01', '2.0 KiB', '13 B', '2'])
+  answers.set('AT+REMOTE?', '+REMOTE:CONNECTED,' + url + '\r+REMOTESTATS:3662,2048,16,2')
+  await expect(ui.getByText('01:01:02')).toBeVisible()
+  await expect(field).not.toBeEditable()
+  answers.set('AT+REMOTE?', '+REMOTE:PAUSED,' + url)
+  await ui.getByRole('button', { name: 'Resume Remote' }).tap()
+  await expect(ui.getByText('Waiting for server')).toBeVisible()
+  await ui.getByRole('button', { name: 'Disable Remote' }).tap()
+  await expect(ui.locator('.remote-status')).toHaveCount(0)
+  await expect(field).toHaveValue(url)
+  expect(messages).toContain('AT+REMOTE=0')
+  const count = messages.length
+  await field.fill('ws://192.168.0.42:35001/adapter')
+  await page.waitForTimeout(1200)
+  expect(messages).toHaveLength(count)
+  await enable.tap()
+  await expect(ui.getByText('Waiting for server')).toBeVisible()
+  expect(messages).toContain('AT+REMOTE=ws://192.168.0.42:35001/adapter')
   expect(errors).toEqual([])
 })
